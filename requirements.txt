@@ -1,0 +1,7 @@
+# requirements.txt
+flask
+flask-socketio
+python-socketio
+python-engineio
+numpy
+gunicorn

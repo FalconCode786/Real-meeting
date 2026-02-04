@@ -1,0 +1,635 @@
+<!-- templates/meeting.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meeting Room - AI Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background: #0f172a; }
+        .video-grid {
+            display: grid;
+            gap: 1rem;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        }
+        .video-container {
+            position: relative;
+            background: #1e293b;
+            border-radius: 1rem;
+            overflow: hidden;
+            aspect-ratio: 16/9;
+        }
+        .video-container video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .participant-label {
+            position: absolute;
+            bottom: 1rem;
+            left: 1rem;
+            background: rgba(0,0,0,0.6);
+            padding: 0.5rem 1rem;
+            border-radius: 2rem;
+            font-size: 0.875rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .speaking-indicator {
+            width: 8px;
+            height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .intervention-alert {
+            animation: slideDown 0.5s ease-out;
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+        @keyframes slideDown {
+            from { transform: translateY(-100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .metric-card {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            transition: all 0.3s;
+        }
+        .metric-card:hover {
+            border-color: rgba(99, 102, 241, 0.5);
+            transform: translateY(-2px);
+        }
+        .sentiment-positive { color: #22c55e; }
+        .sentiment-negative { color: #ef4444; }
+        .sentiment-neutral { color: #64748b; }
+        .transcript-item {
+            animation: fadeIn 0.3s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .engagement-bar {
+            height: 4px;
+            background: #334155;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .engagement-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #6366f1, #8b5cf6);
+            transition: width 0.5s ease;
+        }
+    </style>
+</head>
+<body class="text-white h-screen overflow-hidden flex">
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col">
+        <!-- Header -->
+        <header class="bg-slate-900 border-b border-slate-800 p-4 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-brain"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg">Meeting Intelligence</h1>
+                    <p class="text-xs text-slate-400" id="meetingStatus">Connecting...</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <div id="effectivenessScore" class="hidden flex items-center gap-2 bg-slate-800 px-4 py-2 rounded-lg">
+                    <span class="text-sm text-slate-400">Effectiveness:</span>
+                    <span class="font-bold text-indigo-400" id="scoreValue">--%</span>
+                </div>
+                <button onclick="toggleMute()" id="muteBtn" class="w-10 h-10 bg-slate-800 rounded-full hover:bg-slate-700 flex items-center justify-center transition">
+                    <i class="fas fa-microphone"></i>
+                </button>
+                <button onclick="toggleVideo()" id="videoBtn" class="w-10 h-10 bg-slate-800 rounded-full hover:bg-slate-700 flex items-center justify-center transition">
+                    <i class="fas fa-video"></i>
+                </button>
+                <button onclick="leaveMeeting()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg font-medium transition">
+                    Leave
+                </button>
+            </div>
+        </header>
+
+        <!-- Video Grid -->
+        <div class="flex-1 p-6 overflow-y-auto">
+            <div id="videoGrid" class="video-grid">
+                <!-- Local video -->
+                <div class="video-container" id="localVideoContainer">
+                    <video id="localVideo" autoplay muted playsinline></video>
+                    <div class="participant-label">
+                        <span class="speaking-indicator hidden" id="localSpeaking"></span>
+                        <span>You</span>
+                        <span id="localRole" class="text-xs bg-indigo-600 px-2 py-0.5 rounded">Admin</span>
+                    </div>
+                    <canvas id="analysisCanvas" class="absolute top-0 left-0 w-full h-full opacity-30 pointer-events-none"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Transcription Bar -->
+        <div class="bg-slate-900 border-t border-slate-800 p-4 h-48 flex gap-4">
+            <div class="flex-1 overflow-y-auto" id="transcriptContainer">
+                <div class="text-slate-500 text-sm mb-2">Live Transcription</div>
+                <div id="transcripts" class="space-y-2"></div>
+            </div>
+            <div class="w-px bg-slate-800"></div>
+            <div class="w-80" id="interventionPanel">
+                <div class="text-slate-500 text-sm mb-2">AI Insights</div>
+                <div id="insightsList" class="space-y-2 text-sm">
+                    <div class="text-slate-600 italic">Waiting for meeting data...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Sidebar -->
+    <div id="adminPanel" class="hidden w-96 bg-slate-900 border-l border-slate-800 overflow-y-auto">
+        <div class="p-6 space-y-6">
+            <div>
+                <h2 class="font-bold text-lg mb-4 flex items-center gap-2">
+                    <i class="fas fa-chart-line text-indigo-500"></i>
+                    Real-time Analytics
+                </h2>
+                
+                <!-- Effectiveness Gauge -->
+                <div class="metric-card p-4 rounded-xl mb-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-sm text-slate-400">Meeting Effectiveness</span>
+                        <span class="text-2xl font-bold text-indigo-400" id="overallScore">--</span>
+                    </div>
+                    <div class="engagement-bar">
+                        <div class="engagement-fill" id="scoreBar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Metrics Grid -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="metric-card p-3 rounded-xl">
+                        <div class="text-xs text-slate-400 mb-1">Participation</div>
+                        <div class="text-lg font-bold" id="participationMetric">--</div>
+                    </div>
+                    <div class="metric-card p-3 rounded-xl">
+                        <div class="text-xs text-slate-400 mb-1">Sentiment</div>
+                        <div class="text-lg font-bold" id="sentimentMetric">--</div>
+                    </div>
+                    <div class="metric-card p-3 rounded-xl">
+                        <div class="text-xs text-slate-400 mb-1">Engagement</div>
+                        <div class="text-lg font-bold" id="engagementMetric">--</div>
+                    </div>
+                    <div class="metric-card p-3 rounded-xl">
+                        <div class="text-xs text-slate-400 mb-1">Pace</div>
+                        <div class="text-lg font-bold" id="paceMetric">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Participant Insights -->
+            <div>
+                <h3 class="font-bold text-sm mb-3 text-slate-300">Participant Analysis</h3>
+                <div id="participantInsights" class="space-y-2"></div>
+            </div>
+
+            <!-- Active Interventions -->
+            <div>
+                <h3 class="font-bold text-sm mb-3 text-slate-300">Active Suggestions</h3>
+                <div id="activeInterventions" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Intervention Toast -->
+    <div id="interventionToast" class="fixed top-20 right-6 max-w-md hidden z-50">
+        <div class="intervention-alert rounded-xl p-4 shadow-2xl border border-yellow-400/30">
+            <div class="flex items-start gap-3">
+                <i class="fas fa-lightbulb text-yellow-900 text-xl mt-1"></i>
+                <div>
+                    <h4 class="font-bold text-yellow-900 mb-1">AI Suggestion</h4>
+                    <p class="text-yellow-900 text-sm mb-2" id="interventionText"></p>
+                    <p class="text-yellow-800/80 text-xs italic" id="interventionSuggestion"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        const meetingId = '{{ meeting_id }}';
+        const urlParams = new URLSearchParams(window.location.search);
+        const adminKey = urlParams.get('admin');
+        const isAdmin = !!adminKey;
+        
+        let socket;
+        let localStream;
+        let peers = {};
+        let myParticipantId;
+        let isMuted = false;
+        let isVideoOff = false;
+        let recognition;
+        let analysisInterval;
+
+        // Initialize
+        async function init() {
+            updateStatus('Requesting media access...');
+            
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480, frameRate: 15 },
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        sampleRate: 44100
+                    }
+                });
+                
+                document.getElementById('localVideo').srcObject = localStream;
+                document.getElementById('effectivenessScore').classList.remove('hidden');
+                
+                if (isAdmin) {
+                    document.getElementById('adminPanel').classList.remove('hidden');
+                    document.getElementById('localRole').textContent = 'Admin';
+                } else {
+                    document.getElementById('localRole').classList.add('hidden');
+                }
+                
+                connectSocket();
+                setupSpeechRecognition();
+                startVideoAnalysis();
+                startAudioAnalysis();
+                
+            } catch (err) {
+                updateStatus('Error accessing camera/microphone: ' + err.message, 'error');
+            }
+        }
+
+        function connectSocket() {
+            socket = io();
+            
+            socket.on('connect', () => {
+                updateStatus('Connected to intelligence server');
+                
+                socket.emit('join-meeting', {
+                    meeting_id: meetingId,
+                    name: isAdmin ? 'Admin' : 'Participant ' + Math.floor(Math.random() * 100),
+                    is_admin: isAdmin,
+                    admin_key: adminKey,
+                    participant_id: localStorage.getItem('participant_id')
+                });
+            });
+            
+            socket.on('joined', (data) => {
+                myParticipantId = data.participant_id;
+                localStorage.setItem('participant_id', myParticipantId);
+                updateStatus(`Joined as ${data.is_admin ? 'Admin' : 'Participant'}`);
+                
+                // Display existing participants
+                data.participants.forEach(p => {
+                    if (p.id !== myParticipantId) {
+                        addParticipantVideo(p.id, p.name, p.is_admin);
+                    }
+                });
+            });
+            
+            socket.on('participant-joined', (data) => {
+                addParticipantVideo(data.id, data.name, data.is_admin);
+                showNotification(`${data.name} joined`);
+            });
+            
+            socket.on('participant-left', (data) => {
+                removeParticipantVideo(data.id);
+            });
+            
+            socket.on('new-transcription', (data) => {
+                addTranscription(data.name, data.text, data.sentiment, data.participant_id === myParticipantId);
+            });
+            
+            socket.on('analytics-update', (data) => {
+                if (isAdmin) updateAnalytics(data);
+            });
+            
+            socket.on('intervention', (data) => {
+                showIntervention(data);
+            });
+            
+            socket.on('error', (data) => {
+                updateStatus('Error: ' + data.message, 'error');
+            });
+        }
+
+        function setupSpeechRecognition() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                console.log('Speech recognition not supported');
+                return;
+            }
+            
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+            
+            let finalTranscript = '';
+            let silenceTimer;
+            
+            recognition.onresult = (event) => {
+                let interim = '';
+                
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript + ' ';
+                    } else {
+                        interim += event.results[i][0].transcript;
+                    }
+                }
+                
+                // Show speaking indicator
+                document.getElementById('localSpeaking').classList.remove('hidden');
+                clearTimeout(silenceTimer);
+                silenceTimer = setTimeout(() => {
+                    document.getElementById('localSpeaking').classList.add('hidden');
+                }, 1000);
+                
+                // Send final results
+                if (finalTranscript.length > 50 || event.results[event.results.length - 1].isFinal) {
+                    if (finalTranscript.trim()) {
+                        socket.emit('transcription', {
+                            meeting_id: meetingId,
+                            participant_id: myParticipantId,
+                            text: finalTranscript.trim()
+                        });
+                        finalTranscript = '';
+                    }
+                }
+            };
+            
+            recognition.onerror = (event) => {
+                console.log('Speech recognition error:', event.error);
+                // Restart on error
+                setTimeout(() => recognition.start(), 1000);
+            };
+            
+            recognition.onend = () => {
+                recognition.start(); // Keep it running
+            };
+            
+            recognition.start();
+        }
+
+        function startVideoAnalysis() {
+            const video = document.getElementById('localVideo');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            setInterval(() => {
+                if (isVideoOff || video.paused || video.ended) return;
+                
+                canvas.width = 320;
+                canvas.height = 240;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                // Compress and send for analysis
+                const frameData = canvas.toDataURL('image/jpeg', 0.3);
+                
+                socket.emit('video-frame', {
+                    meeting_id: meetingId,
+                    participant_id: myParticipantId,
+                    frame: frameData
+                });
+            }, 2000); // Every 2 seconds
+        }
+
+        function startAudioAnalysis() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const analyser = audioContext.createAnalyser();
+            const microphone = audioContext.createMediaStreamSource(localStream);
+            microphone.connect(analyser);
+            analyser.fftSize = 256;
+            
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            
+            setInterval(() => {
+                if (isMuted) return;
+                
+                analyser.getByteFrequencyData(dataArray);
+                const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
+                
+                // Normalize to 0-1
+                const volume = average / 128;
+                
+                socket.emit('audio-data', {
+                    meeting_id: meetingId,
+                    participant_id: myParticipantId,
+                    audio: {volume, spectrum: Array.from(dataArray)}
+                });
+                
+                // Visual feedback
+                if (volume > 0.1) {
+                    document.getElementById('localSpeaking').classList.remove('hidden');
+                }
+            }, 500);
+        }
+
+        function addParticipantVideo(id, name, isAdmin) {
+            const container = document.createElement('div');
+            container.className = 'video-container';
+            container.id = `video-${id}`;
+            container.innerHTML = `
+                <div class="w-full h-full bg-slate-800 flex items-center justify-center">
+                    <div class="text-center">
+                        <div class="w-20 h-20 bg-indigo-600 rounded-full flex items-center justify-center text-2xl font-bold mb-2 mx-auto">
+                            ${name.charAt(0)}
+                        </div>
+                        <p class="text-sm">${name}</p>
+                    </div>
+                </div>
+                <div class="participant-label">
+                    <span class="speaking-indicator hidden" id="speaking-${id}"></span>
+                    <span>${name}</span>
+                    ${isAdmin ? '<span class="text-xs bg-indigo-600 px-2 py-0.5 rounded">Admin</span>' : ''}
+                </div>
+            `;
+            document.getElementById('videoGrid').appendChild(container);
+        }
+
+        function removeParticipantVideo(id) {
+            const el = document.getElementById(`video-${id}`);
+            if (el) el.remove();
+        }
+
+        function addTranscription(name, text, sentiment, isMe) {
+            const container = document.getElementById('transcripts');
+            const div = document.createElement('div');
+            div.className = 'transcript-item p-3 rounded-lg bg-slate-800/50';
+            
+            let sentimentClass = 'sentiment-neutral';
+            if (sentiment > 0.2) sentimentClass = 'sentiment-positive';
+            if (sentiment < -0.2) sentimentClass = 'sentiment-negative';
+            
+            div.innerHTML = `
+                <div class="flex justify-between items-start mb-1">
+                    <span class="font-semibold text-sm ${isMe ? 'text-indigo-400' : 'text-slate-300'}">${name}</span>
+                    <i class="fas fa-circle text-xs ${sentimentClass}"></i>
+                </div>
+                <p class="text-sm text-slate-200">${text}</p>
+            `;
+            
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            
+            // Keep only last 20
+            while (container.children.length > 20) {
+                container.removeChild(container.firstChild);
+            }
+        }
+
+        function updateAnalytics(data) {
+            const metrics = data.metrics;
+            const overall = Math.round((metrics.overall || 0) * 100);
+            
+            document.getElementById('overallScore').textContent = overall + '%';
+            document.getElementById('scoreBar').style.width = overall + '%';
+            document.getElementById('scoreValue').textContent = overall + '%';
+            
+            document.getElementById('participationMetric').textContent = 
+                Math.round(metrics.participation_balance * 100) + '%';
+            document.getElementById('sentimentMetric').textContent = 
+                (metrics.sentiment_trend > 0 ? '+' : '') + Math.round(metrics.sentiment_trend * 100) + '%';
+            document.getElementById('engagementMetric').textContent = 
+                Math.round(metrics.engagement_score * 100) + '%';
+            document.getElementById('paceMetric').textContent = 
+                Math.round(metrics.meeting_pace * 100) + '%';
+            
+            // Update participant insights
+            const insightsContainer = document.getElementById('participantInsights');
+            insightsContainer.innerHTML = '';
+            
+            Object.entries(data.participant_insights).forEach(([id, insight]) => {
+                const div = document.createElement('div');
+                div.className = 'metric-card p-3 rounded-lg text-xs';
+                div.innerHTML = `
+                    <div class="flex justify-between mb-1">
+                        <span class="font-semibold">Participant ${id.substr(0,6)}</span>
+                        <span class="${insight.avg_sentiment > 0 ? 'text-green-400' : 'text-slate-400'}">
+                            ${Math.round(insight.avg_sentiment * 100)}%
+                        </span>
+                    </div>
+                    <div class="text-slate-400">
+                        ${insight.word_count} words • ${Math.round(insight.speaking_time)}s speaking
+                    </div>
+                `;
+                insightsContainer.appendChild(div);
+            });
+            
+            // Update interventions
+            const intContainer = document.getElementById('activeInterventions');
+            intContainer.innerHTML = '';
+            data.interventions.forEach(inv => {
+                const div = document.createElement('div');
+                div.className = 'bg-yellow-500/20 border border-yellow-500/30 p-3 rounded-lg text-xs';
+                div.innerHTML = `
+                    <div class="flex items-start gap-2">
+                        <i class="fas fa-exclamation-triangle text-yellow-500 mt-0.5"></i>
+                        <div>
+                            <p class="font-semibold text-yellow-200 mb-1">${inv.type.toUpperCase()}</p>
+                            <p class="text-yellow-100/80">${inv.message}</p>
+                        </div>
+                    </div>
+                `;
+                intContainer.appendChild(div);
+            });
+        }
+
+        function showIntervention(data) {
+            const toast = document.getElementById('interventionToast');
+            document.getElementById('interventionText').textContent = data.message;
+            document.getElementById('interventionSuggestion').textContent = data.suggestion;
+            
+            toast.classList.remove('hidden');
+            
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 8000);
+            
+            // Also add to insights panel
+            const insights = document.getElementById('insightsList');
+            const div = document.createElement('div');
+            div.className = 'p-3 bg-yellow-500/10 border-l-4 border-yellow-500 rounded text-xs';
+            div.innerHTML = `
+                <div class="flex items-center gap-2 mb-1">
+                    <i class="fas fa-lightbulb text-yellow-500"></i>
+                    <span class="font-semibold text-yellow-400">${data.type}</span>
+                </div>
+                <p class="text-slate-300">${data.message}</p>
+            `;
+            insights.appendChild(div);
+            insights.scrollTop = insights.scrollHeight;
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            localStream.getAudioTracks().forEach(track => track.enabled = !isMuted);
+            
+            const btn = document.getElementById('muteBtn');
+            btn.innerHTML = isMuted ? '<i class="fas fa-microphone-slash text-red-400"></i>' : '<i class="fas fa-microphone"></i>';
+            btn.classList.toggle('bg-red-600', isMuted);
+        }
+
+        function toggleVideo() {
+            isVideoOff = !isVideoOff;
+            localStream.getVideoTracks().forEach(track => track.enabled = !isVideoOff);
+            
+            const btn = document.getElementById('videoBtn');
+            btn.innerHTML = isVideoOff ? '<i class="fas fa-video-slash text-red-400"></i>' : '<i class="fas fa-video"></i>';
+            btn.classList.toggle('bg-red-600', isVideoOff);
+            
+            if (isVideoOff) {
+                document.getElementById('localVideo').style.display = 'none';
+            } else {
+                document.getElementById('localVideo').style.display = 'block';
+            }
+        }
+
+        function leaveMeeting() {
+            if (recognition) recognition.stop();
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+            if (socket) socket.disconnect();
+            window.location.href = '/';
+        }
+
+        function updateStatus(msg, type = 'info') {
+            const el = document.getElementById('meetingStatus');
+            el.textContent = msg;
+            el.className = type === 'error' ? 'text-xs text-red-400' : 'text-xs text-slate-400';
+        }
+
+        function showNotification(msg) {
+            // Simple notification
+            const div = document.createElement('div');
+            div.className = 'fixed bottom-4 left-4 bg-slate-800 text-white px-4 py-2 rounded-lg shadow-lg z-50 text-sm';
+            div.textContent = msg;
+            document.body.appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        // Start
+        window.onload = init;
+        
+        // Cleanup on unload
+        window.onbeforeunload = () => {
+            if (socket) socket.emit('disconnect');
+        };
+    </script>
+</body>
+</html>
